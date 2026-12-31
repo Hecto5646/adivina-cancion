@@ -104,7 +104,7 @@ async function iniciarSpotify(onTracks){
   clientInput.value=localStorage.getItem('adivinaSpotifyClientId')||'';
   const params=new URLSearchParams(location.search);
   const authError=params.get('error'),code=params.get('code');
-  if(authError){status.textContent='Spotify no autorizó la conexión: '+authError;history.replaceState({},document.title,location.pathname);return;}
+  if(authError){status.textContent='Spotify no autorizó la conexión: '+authError;history.replaceState({},document.title,location.pathname);}
   if(code){
     try{
       const returnedState=params.get('state'),savedState=sessionStorage.getItem('adivinaSpotifyState');
@@ -158,11 +158,9 @@ async function iniciarSpotify(onTracks){
       }
       if(!tracks.length)throw new Error('La playlist no contiene canciones disponibles para importar.');
       onTracks(tracks);
-      const opt=playlistSelect.options[playlistSelect.selectedIndex];
       const plink=$('spotifyPlaylistLink');plink.href='https://open.spotify.com/playlist/'+encodeURIComponent(id);plink.hidden=false;
       status.textContent='Playlist importada: '+tracks.length+' canciones. Ahora selecciona los archivos de audio correspondientes. Si los nombres de archivo incluyen el título, se emparejarán automáticamente.';
       $('info').textContent='Playlist lista: '+tracks.length+' canciones. Selecciona los audios para empezar.';
-      $('archivos').click();
     }catch(err){status.textContent='No se pudo importar la playlist: '+err.message;}
     finally{load.disabled=false;}
   };
@@ -286,7 +284,7 @@ function host(){
   async function cargar(){
     parar(); activar(false); seg=3; const t=++turno;
     salida=0; ronda++; pulsos=[]; ranking(); avisar();
-    $('play').textContent='Escuchar 3 s'; $('titulo').textContent='';
+    $('play').textContent='Escuchar 3 s'; $('titulo').textContent=''; $('spotifyTrackLink').hidden=true;
     $('info').textContent='Canción '+(i+1)+' de '+lista.length;
     try{
       const b=await ctx.decodeAudioData(await lista[i].file.arrayBuffer());
