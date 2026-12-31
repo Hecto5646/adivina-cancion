@@ -287,24 +287,6 @@ function host(){
   $('volver').onclick=()=>{parar();ver(false)};
   $('atras').onclick=()=>{i=(i-1+lista.length)%lista.length;cargar()};
   pintar();
-  $('archivos').onchange=e=>{
-    const files=[...e.target.files];
-    if(!files.length)return;
-    const normaliza=s=>String(s||'').normalize('NFD').replace(new RegExp('[\\u0300-\\u036f]','g'),'').toLowerCase().replace(/\.[a-z0-9]{2,5}$/i,'').replace(/[^a-z0-9]/g,'');
-    lista=files.map(file=>{
-      const base=normaliza(file.name);
-      const match=pistasSpotify.find(p=>{
-        const titulo=normaliza(p.name);
-        return titulo.length>3&&(base.includes(titulo)||titulo.includes(base));
-      });
-      return {file,title:match?(match.name+' — '+match.artists.join(', ')):file.name.replace(/\\.[^.]+$/,''),spotifyUrl:match?match.url:''};
-    }).sort(()=>Math.random()-.5);
-    ctx=ctx||new AudioContext(); i=0; cargar();
-    const matched=lista.filter(x=>x.spotifyUrl).length;
-    $('spotifyStatus').textContent=pistasSpotify.length
-      ? 'Audios cargados: '+files.length+'. Coincidencias automáticas con Spotify: '+matched+'. Si falta alguna, renombra el archivo para que incluya el título.'
-      : 'Audios locales cargados: '+files.length+'. También puedes conectar Spotify para importar los títulos.';
-  };
   function parar(){if(fuente){fuente.onended=null;fuente.stop();fuente=null}$('radio').classList.remove('sonando')}
   async function cargar(){
     parar(); activar(false); seg=3; const t=++turno;
