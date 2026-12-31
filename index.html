@@ -99,7 +99,7 @@ const sala=new URLSearchParams(location.search).get('sala');
 sala?movil():host();
 
 
-async function iniciarSpotify(){
+async function iniciarSpotify(onTracks){
   const clientInput=$('spotifyClientId'),connect=$('spotifyConnect'),playlistSelect=$('spotifyPlaylist'),load=$('spotifyLoad'),status=$('spotifyStatus');
   clientInput.value=localStorage.getItem('adivinaSpotifyClientId')||'';
   const params=new URLSearchParams(location.search);
@@ -157,7 +157,7 @@ async function iniciarSpotify(){
         offset+=data.items?data.items.length:0;more=!!data.next&&offset<(data.total||0);
       }
       if(!tracks.length)throw new Error('La playlist no contiene canciones disponibles para importar.');
-      pistasSpotify=tracks;
+      onTracks(tracks);
       const opt=playlistSelect.options[playlistSelect.selectedIndex];
       const plink=$('spotifyPlaylistLink');plink.href='https://open.spotify.com/playlist/'+encodeURIComponent(id);plink.hidden=false;
       status.textContent='Playlist importada: '+tracks.length+' canciones. Ahora selecciona los archivos de audio correspondientes. Si los nombres de archivo incluyen el título, se emparejarán automáticamente.';
@@ -180,7 +180,7 @@ async function iniciarSpotify(){
 }
 function base64url(bytes){
   let binary='';for(const b of bytes)binary+=String.fromCharCode(b);
-  return btoa(binary).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
+  return btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
 async function spotifyFetch(url){
   let access=sessionStorage.getItem('adivinaSpotifyAccess');
@@ -209,7 +209,7 @@ function host(){
   const botones=document.querySelectorAll('.j');
   const activar=v=>botones.forEach(b=>b.disabled=!v);
   activar(false);
-  iniciarSpotify();
+  iniciarSpotify(tracks=>{pistasSpotify=tracks;});
 
   const codigo=Math.random().toString(36).slice(2,8);
   const url=location.href.split(/[?#]/)[0]+'?sala='+codigo;
@@ -267,7 +267,7 @@ function host(){
   $('archivos').onchange=e=>{
     const files=[...e.target.files];
     if(!files.length)return;
-    const normaliza=s=>String(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/\\.[a-z0-9]{2,5}$/i,'').replace(/[^a-z0-9]/g,'');
+    const normaliza=s=>String(s||'').normalize('NFD').replace(new RegExp('[\\u0300-\\u036f]','g'),'').toLowerCase().replace(/\.[a-z0-9]{2,5}$/i,'').replace(/[^a-z0-9]/g,'');
     lista=files.map(file=>{
       const base=normaliza(file.name);
       const match=pistasSpotify.find(p=>{
@@ -308,7 +308,11 @@ function host(){
   }
   $('play').onclick=sonar;
   document.querySelectorAll('[data-mas]').forEach(b=>b.onclick=()=>{seg+=+b.dataset.mas;sonar()});
-  $('ver').onclick=()=>$('titulo').textContent=lista[i].name.replace(/\.[^.]+$/,'').replace(/^\d+\s*-\s*/,'');
+  $('ver').onclick=()=>{
+    $('titulo').textContent=lista[i].title;
+    const link=$('spotifyTrackLink');
+    if(lista[i].spotifyUrl){link.href=lista[i].spotifyUrl;link.hidden=false}else link.hidden=true;
+  };
   $('sig').onclick=()=>{i++;if(i>=lista.length){i=0;lista.sort(()=>Math.random()-.5)}cargar()};
 }
 
