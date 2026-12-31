@@ -75,10 +75,10 @@ li button{padding:.3vh 1vw;margin:0}
   <div><select id="spotifyPlaylist" disabled><option value="">Primero conecta Spotify</option></select>
   <button id="spotifyLoad" type="button" disabled>Importar playlist</button></div>
   <p id="spotifyStatus">Conecta Spotify para importar los títulos y artistas.</p>
-  <p id="spotifyAttribution">Los datos de la playlist proceden de Spotify. Para reproducir el audio, selecciona también tus archivos locales.</p>
+  <p id="spotifyAttribution">Conecta Spotify, elige una playlist y el juego buscará automáticamente fragmentos de 30 segundos disponibles. No necesitas subir archivos.</p>
   <a id="spotifyPlaylistLink" hidden target="_blank" rel="noopener noreferrer">Abrir playlist en Spotify</a>
 </div>
-<div><label>Seleccionar archivos de audio<input type="file" id="archivos" accept="audio/*" multiple></label><button id="volver">Ver QR</button></div>
+<div><button id="volver">Ver QR</button></div>
 </div>
 <aside>
   <section><h2>Quién pulsó antes</h2><ol id="ranking"></ol></section>
@@ -157,10 +157,14 @@ async function iniciarSpotify(onTracks){
         offset+=data.items?data.items.length:0;more=!!data.next&&offset<(data.total||0);
       }
       if(!tracks.length)throw new Error('La playlist no contiene canciones disponibles para importar.');
-      onTracks(tracks);
+      status.textContent='Buscando previews de 30 segundos…';
+      const withPreviews=await Promise.all(tracks.map(async t=>({...t,...await buscarPreview(t.name,t.artists)})));
+      const playable=withPreviews.filter(t=>t.previewUrl);
+      if(!playable.length)throw new Error('No se han encontrado previews disponibles para esta playlist. Prueba otra playlist.');
+      onTracks(playable);
       const plink=$('spotifyPlaylistLink');plink.href='https://open.spotify.com/playlist/'+encodeURIComponent(id);plink.hidden=false;
-      status.textContent='Playlist importada: '+tracks.length+' canciones. Ahora selecciona los archivos de audio correspondientes. Si los nombres de archivo incluyen el título, se emparejarán automáticamente.';
-      $('info').textContent='Playlist lista: '+tracks.length+' canciones. Selecciona los audios para empezar.';
+      status.textContent='¡Lista! '+playable.length+' de '+tracks.length+' canciones tienen preview disponible. Se reproducirán fragmentos de unos 30 segundos.';
+      $('info').textContent='Playlist lista: '+playable.length+' previews disponibles. Pulsa Escuchar para empezar.';
     }catch(err){status.textContent='No se pudo importar la playlist: '+err.message;}
     finally{load.disabled=false;}
   };
@@ -175,6 +179,22 @@ async function iniciarSpotify(onTracks){
     playlistSelect.disabled=false;load.disabled=false;
     status.textContent='Cuenta conectada. Elige una playlist y pulsa «Importar playlist».';
   }
+}
+async function buscarPreview(name,artists){
+  const term=[name,(artists||[]).join(' ')].join(' ');
+  try{
+    const response=await fetch('https://itunes.apple.com/search?'+new URLSearchParams({term,media:'music',entity:'song',limit:'8',country:'ES'}));
+    if(!response.ok)return {previewUrl:''};
+    const data=await response.json();
+    const norm=s=>String(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    const wanted=norm(name),artistWanted=norm((artists||[])[0]||'');
+    const ranked=(data.results||[]).filter(x=>x.previewUrl).map(x=>{
+      const title=norm(x.trackName),artist=norm(x.artistName);
+      return {x,score:(title===wanted?3:title.includes(wanted)||wanted.includes(title)?1:0)+(artistWanted&&(artist===artistWanted||artist.includes(artistWanted)||artistWanted.includes(artist))?2:0)};
+    }).sort((a,b)=>b.score-a.score);
+    const best=ranked[0];
+    return best&&best.score>=3?{previewUrl:best.x.previewUrl,previewLink:best.x.trackViewUrl||''}:{previewUrl:''};
+  }catch(e){return {previewUrl:''};}
 }
 function base64url(bytes){
   let binary='';for(const b of bytes)binary+=String.fromCharCode(b);
@@ -207,7 +227,12 @@ function host(){
   const botones=document.querySelectorAll('.j');
   const activar=v=>botones.forEach(b=>b.disabled=!v);
   activar(false);
-  iniciarSpotify(tracks=>{pistasSpotify=tracks;});
+  iniciarSpotify(tracks=>{
+    pistasSpotify=tracks;
+    lista=tracks.map(t=>({previewUrl:t.previewUrl,title:t.name+' — '+t.artists.join(', '),spotifyUrl:t.url,previewLink:t.previewLink})).sort(()=>Math.random()-.5);
+    if(!lista.length)return;
+    ctx=ctx||new AudioContext();i=0;cargar();
+  });
 
   const codigo=Math.random().toString(36).slice(2,8);
   const url=location.href.split(/[?#]/)[0]+'?sala='+codigo;
@@ -287,7 +312,9 @@ function host(){
     $('play').textContent='Escuchar 3 s'; $('titulo').textContent=''; $('spotifyTrackLink').hidden=true;
     $('info').textContent='Canción '+(i+1)+' de '+lista.length;
     try{
-      const b=await ctx.decodeAudioData(await lista[i].file.arrayBuffer());
+      const response=await fetch(lista[i].previewUrl);
+      if(!response.ok)throw new Error('No se pudo descargar el preview.');
+      const b=await ctx.decodeAudioData(await response.arrayBuffer());
       if(t!==turno)return;
       buf=b;
       const d=b.getChannelData(0); let k=0;
