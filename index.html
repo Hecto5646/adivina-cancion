@@ -107,8 +107,8 @@ async function iniciarSpotify(onTracks){
   if(authError){status.textContent='Spotify no autorizó la conexión: '+authError;history.replaceState({},document.title,location.pathname);}
   if(code){
     try{
-      const returnedState=params.get('state'),savedState=sessionStorage.getItem('adivinaSpotifyState');
-      const verifier=sessionStorage.getItem('adivinaSpotifyVerifier');
+      const returnedState=params.get('state'),savedState=localStorage.getItem('adivinaSpotifyState');
+      const verifier=localStorage.getItem('adivinaSpotifyVerifier');
       if(!verifier||!savedState||returnedState!==savedState)throw new Error('No se pudo verificar el inicio de sesión. Vuelve a conectar.');
       const clientId=localStorage.getItem('adivinaSpotifyClientId');
       const redirectUri=location.origin+location.pathname;
@@ -116,15 +116,15 @@ async function iniciarSpotify(onTracks){
       const response=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
       const token=await response.json();
       if(!response.ok)throw new Error(token.error_description||token.error||'No se pudo obtener el token.');
-      sessionStorage.setItem('adivinaSpotifyAccess',token.access_token);
-      if(token.refresh_token)sessionStorage.setItem('adivinaSpotifyRefresh',token.refresh_token);
-      sessionStorage.setItem('adivinaSpotifyExpires',String(Date.now()+token.expires_in*1000));
-      sessionStorage.removeItem('adivinaSpotifyVerifier');sessionStorage.removeItem('adivinaSpotifyState');
+      localStorage.setItem('adivinaSpotifyAccess',token.access_token);
+      if(token.refresh_token)localStorage.setItem('adivinaSpotifyRefresh',token.refresh_token);
+      localStorage.setItem('adivinaSpotifyExpires',String(Date.now()+token.expires_in*1000));
+      localStorage.removeItem('adivinaSpotifyVerifier');localStorage.removeItem('adivinaSpotifyState');
       history.replaceState({},document.title,location.pathname);
       status.textContent='Cuenta conectada. Cargando tus playlists…';
       await cargarPlaylists();
     }catch(err){status.textContent='Error al conectar Spotify: '+err.message;history.replaceState({},document.title,location.pathname);}
-  }else if(sessionStorage.getItem('adivinaSpotifyAccess')){
+  }else if(localStorage.getItem('adivinaSpotifyAccess')){
     try{await cargarPlaylists();}catch(err){status.textContent='No se pudieron cargar las playlists: '+err.message;}
   }
   connect.onclick=async()=>{
@@ -136,7 +136,7 @@ async function iniciarSpotify(onTracks){
       const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier));
       const challenge=base64url(new Uint8Array(digest));
       const state=base64url(crypto.getRandomValues(new Uint8Array(16)));
-      sessionStorage.setItem('adivinaSpotifyVerifier',verifier);sessionStorage.setItem('adivinaSpotifyState',state);
+      localStorage.setItem('adivinaSpotifyVerifier',verifier);localStorage.setItem('adivinaSpotifyState',state);
       const redirectUri=location.origin+location.pathname;
       const query=new URLSearchParams({client_id:clientId,response_type:'code',redirect_uri:redirectUri,code_challenge_method:'S256',code_challenge:challenge,state,scope:'playlist-read-private playlist-read-collaborative'});
       location.href='https://accounts.spotify.com/authorize?'+query.toString();
@@ -201,20 +201,20 @@ function base64url(bytes){
   return btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
 async function spotifyFetch(url){
-  let access=sessionStorage.getItem('adivinaSpotifyAccess');
-  const expires=Number(sessionStorage.getItem('adivinaSpotifyExpires')||0);
+  let access=localStorage.getItem('adivinaSpotifyAccess');
+  const expires=Number(localStorage.getItem('adivinaSpotifyExpires')||0);
   if(!access||expires<Date.now()+30000){
-    const refresh=sessionStorage.getItem('adivinaSpotifyRefresh');
+    const refresh=localStorage.getItem('adivinaSpotifyRefresh');
     if(!refresh)throw new Error('Tu sesión de Spotify ha caducado. Pulsa «Conectar cuenta» otra vez.');
     const body=new URLSearchParams({client_id:localStorage.getItem('adivinaSpotifyClientId')||'',grant_type:'refresh_token',refresh_token:refresh});
     const response=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
     const token=await response.json();if(!response.ok)throw new Error(token.error_description||'No se pudo renovar la sesión.');
-    access=token.access_token;sessionStorage.setItem('adivinaSpotifyAccess',access);
-    sessionStorage.setItem('adivinaSpotifyExpires',String(Date.now()+token.expires_in*1000));
-    if(token.refresh_token)sessionStorage.setItem('adivinaSpotifyRefresh',token.refresh_token);
+    access=token.access_token;localStorage.setItem('adivinaSpotifyAccess',access);
+    localStorage.setItem('adivinaSpotifyExpires',String(Date.now()+token.expires_in*1000));
+    if(token.refresh_token)localStorage.setItem('adivinaSpotifyRefresh',token.refresh_token);
   }
   let response=await fetch(url,{headers:{Authorization:'Bearer '+access}});
-  if(response.status===401){sessionStorage.removeItem('adivinaSpotifyAccess');return spotifyFetch(url);}
+  if(response.status===401){localStorage.removeItem('adivinaSpotifyAccess');return spotifyFetch(url);}
   const data=await response.json();if(!response.ok)throw new Error(data.error&&data.error.message||'Spotify respondió con el error '+response.status+'.');
   return data;
 }
@@ -234,7 +234,8 @@ function host(){
     ctx=ctx||new AudioContext();i=0;cargar();
   });
 
-  const codigo=Math.random().toString(36).slice(2,8);
+  let codigo=sessionStorage.getItem('adivinaSalaHost');
+  if(!codigo){codigo=Math.random().toString(36).slice(2,8);sessionStorage.setItem('adivinaSalaHost',codigo);}
   const url=location.href.split(/[?#]/)[0]+'?sala='+codigo;
   const peer=new Peer(PRE+codigo);
   peer.on('open',()=>{
